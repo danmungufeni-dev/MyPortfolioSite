@@ -475,7 +475,7 @@
                 <input type="checkbox" id="rememberMe" class="custom-checkbox" checked>
                 <span>Remember me</span>
               </label>
-              <a href="#" class="forgot-password-link" onclick="alert('Password reset link sent to your registered email.'); return false;">Forgot password?</a>
+              <a href="#" class="forgot-password-link">Forgot password?</a>
             </div>
 
             <button type="submit" class="btn-auth-submit">
@@ -725,6 +725,12 @@
   </div>
 
   <div id="toastContainer" class="toast-container"></div>
+  <!-- Firebase SDK (v10 Compat for zero-build static hosting) -->
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+  <!-- Firebase Auth & Firestore Client Service -->
+  <script src="assets/js/firebase-config.js"></script>
   <script src="assets/js/main.js"></script>
 </body>
 </html>

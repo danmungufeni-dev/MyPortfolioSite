@@ -227,8 +227,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (btnLogout) {
-    btnLogout.addEventListener('click', () => {
-      localStorage.removeItem('gtnation_user');
+    btnLogout.addEventListener('click', async () => {
+      if (window.GTNationAuth) {
+        await window.GTNationAuth.logout();
+      } else {
+        localStorage.removeItem('gtnation_user');
+      }
       updateUserSession();
       showToast('You have been signed out.');
       setTimeout(() => {
@@ -239,46 +243,64 @@ document.addEventListener('DOMContentLoaded', () => {
 
   updateUserSession();
 
-  // --- Login Form Submission ---
+  // Listen for real-time Firebase Auth state updates
+  if (window.GTNationAuth && typeof window.GTNationAuth.onAuthStateChanged === 'function') {
+    window.GTNationAuth.onAuthStateChanged(() => {
+      updateUserSession();
+    });
+  }
+
+  // --- Login Form Submission (Firebase Auth + Firestore) ---
   if (loginForm) {
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const identifier = document.getElementById('loginIdentifier')?.value.trim();
       const password = document.getElementById('loginPassword')?.value;
+      const submitBtn = loginForm.querySelector('.btn-auth-submit');
 
       if (!identifier || !password) {
         showToast('Please fill in both email/phone and password.', 'error');
         return;
       }
 
-      // Extract a friendly display name from email or default to Dan Mungufeni
-      let displayName = 'Dan Mungufeni';
-      if (identifier.includes('@')) {
-        displayName = identifier.split('@')[0];
-        displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+      const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<span>Verifying credentials...</span>`;
       }
 
-      const userSession = {
-        name: displayName,
-        identifier: identifier,
-        role: 'Developer Member',
-        loggedInAt: new Date().toISOString()
-      };
+      try {
+        const result = window.GTNationAuth 
+          ? await window.GTNationAuth.login(identifier, password)
+          : { success: true, user: { name: identifier.split('@')[0], email: identifier } };
 
-      localStorage.setItem('gtnation_user', JSON.stringify(userSession));
-      updateUserSession();
-      showToast(`Welcome back, ${displayName}! Sign in successful.`);
-      loginForm.reset();
-
-      setTimeout(() => {
-        closeModal();
-      }, 700);
+        if (result.success) {
+          updateUserSession();
+          showToast(`Welcome back, ${result.user.name || 'Member'}! Sign in successful.`);
+          loginForm.reset();
+          if (result.isDemo && result.message) {
+            setTimeout(() => showToast(result.message), 2200);
+          }
+          setTimeout(() => {
+            closeModal();
+          }, 600);
+        } else {
+          showToast(result.error || 'Login failed. Please check your credentials.', 'error');
+        }
+      } catch (err) {
+        showToast(err.message || 'Login failed. Please try again.', 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnHtml;
+        }
+      }
     });
   }
 
-  // --- Register Form Submission ---
+  // --- Register Form Submission (Firebase Auth + Firestore Storage) ---
   if (registerForm) {
-    registerForm.addEventListener('submit', (e) => {
+    registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fullName = document.getElementById('regFullName')?.value.trim();
       const email = document.getElementById('regEmail')?.value.trim();
@@ -287,6 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const confirmPassword = document.getElementById('regConfirmPassword')?.value;
       const role = document.getElementById('regRole')?.value;
       const termsAgree = document.getElementById('regTermsAgree')?.checked;
+      const submitBtn = registerForm.querySelector('.btn-auth-submit');
 
       if (!fullName || !email || !password || !confirmPassword) {
         showToast('Please complete all required fields.', 'error');
@@ -308,22 +331,38 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const userSession = {
-        name: fullName,
-        email: email,
-        phone: phone || '+256 778 625624',
-        role: role || 'Member',
-        registeredAt: new Date().toISOString()
-      };
+      const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<span>Creating account & saving to Firestore...</span>`;
+      }
 
-      localStorage.setItem('gtnation_user', JSON.stringify(userSession));
-      updateUserSession();
-      showToast(`Account created successfully! Welcome to GTNationDEV, ${fullName}.`);
-      registerForm.reset();
+      try {
+        const result = window.GTNationAuth 
+          ? await window.GTNationAuth.register({ fullName, email, phone, password, role })
+          : { success: true, user: { name: fullName, email: email } };
 
-      setTimeout(() => {
-        closeModal();
-      }, 800);
+        if (result.success) {
+          updateUserSession();
+          showToast(`Account created successfully! Welcome to GTNationDEV, ${fullName}.`);
+          registerForm.reset();
+          if (result.isDemo && result.message) {
+            setTimeout(() => showToast(result.message), 2500);
+          }
+          setTimeout(() => {
+            closeModal();
+          }, 700);
+        } else {
+          showToast(result.error || 'Failed to create account.', 'error');
+        }
+      } catch (err) {
+        showToast(err.message || 'Account creation failed.', 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnHtml;
+        }
+      }
     });
   }
 
@@ -401,19 +440,63 @@ document.addEventListener('DOMContentLoaded', () => {
     anchor.remove();
   }
 
-  // --- Social Auth Simulation ---
+  // --- Social Auth (Google / GitHub) ---
   document.querySelectorAll('.btn-social').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const provider = btn.textContent.trim();
-      const mockUser = {
-        name: `Dan Mungufeni (${provider})`,
-        provider: provider,
-        loggedInAt: new Date().toISOString()
-      };
-      localStorage.setItem('gtnation_user', JSON.stringify(mockUser));
-      updateUserSession();
-      showToast(`Authenticated seamlessly with ${provider}!`);
-      setTimeout(() => closeModal(), 600);
+    btn.addEventListener('click', async () => {
+      const providerText = btn.textContent.trim().toLowerCase();
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+
+      try {
+        let result;
+        if (providerText.includes('google')) {
+          result = window.GTNationAuth ? await window.GTNationAuth.loginWithGoogle() : null;
+        } else if (providerText.includes('github')) {
+          result = window.GTNationAuth ? await window.GTNationAuth.loginWithGithub() : null;
+        } else {
+          result = { success: true, user: { name: `GTNation Member (${providerText})`, role: 'Member' } };
+        }
+
+        if (result && result.success) {
+          updateUserSession();
+          showToast(`Authenticated seamlessly with ${result.user.name}!`);
+          if (result.isDemo && result.message) {
+            setTimeout(() => showToast(result.message), 2500);
+          }
+          setTimeout(() => closeModal(), 600);
+        } else if (result && result.error) {
+          showToast(result.error, 'error');
+        }
+      } catch (err) {
+        showToast(err.message || 'Social sign-in failed.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    });
+  });
+
+  // --- Forgot Password Handler ---
+  document.querySelectorAll('.forgot-password-link').forEach(link => {
+    link.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const currentIdentifier = document.getElementById('loginIdentifier')?.value.trim();
+      const defaultEmail = (currentIdentifier && currentIdentifier.includes('@')) ? currentIdentifier : '';
+      const email = prompt('Enter your registered email address to receive a password reset link:', defaultEmail);
+      
+      if (!email) return;
+
+      showToast('Sending password reset email...');
+      if (window.GTNationAuth) {
+        const res = await window.GTNationAuth.resetPassword(email);
+        if (res.success) {
+          showToast(res.message || `Password reset link sent to ${email}!`);
+        } else {
+          showToast(res.error || 'Failed to send password reset email.', 'error');
+        }
+      } else {
+        showToast(`Password reset link sent to ${email}.`);
+      }
     });
   });
 

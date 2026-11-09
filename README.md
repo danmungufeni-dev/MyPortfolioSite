@@ -28,6 +28,7 @@
 MyPortfolioSite/
 ├── index.html                    # Complete studio homepage with gatekeeper modal
 ├── auth.html                     # Standalone dedicated Login/Register/Download page
+├── FIREBASE_SETUP.md             # Firebase Auth & Cloud Firestore setup instructions
 ├── favicon.ico                   # Official GTNationDEV glowing emblem favicon
 ├── favicon.png                   # High-resolution 512x512 PNG favicon
 ├── server.ps1                    # Zero-dependency local HTTP server script
@@ -37,6 +38,7 @@ MyPortfolioSite/
     ├── css/
     │   └── style.css             # Warm sage alabaster studio aesthetic, editorial serif typography
     ├── js/
+    │   ├── firebase-config.js    # Firebase Auth & Cloud Firestore client services & fallback
     │   └── main.js               # Auto-popup gatekeeper, modal controller, validation, toast notices
     ├── docs/
     │   └── Dan_Mungufeni_CV.html # Print-ready & downloadable Curriculum Vitae
